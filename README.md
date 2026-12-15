@@ -65,3 +65,7 @@ El editor da permisos de propietario JON_LAB. Ejecuta una sentencia SQL o un blo
 El explorador muestra hasta 200 filas. El filtro actúa sobre esas filas. Para buscar en toda la tabla usa WHERE en el editor. Las acciones de tabla y trigger preparan una sentencia editable. Revisa el texto antes de pulsar Ejecutar. Los cambios de celdas admiten texto, números y fechas en tablas ordinarias con ROWID.
 
 La API usa POST con JSON y autorización Bearer local. Sus rutas son /api/catalog, /api/table, /api/row, /api/source y /api/sql.
+
+### Prueba de navegador
+
+Con el laboratorio instalado, el servicio local activo y Microsoft Edge disponible, ejecuta `node verificar-web.mjs`. La prueba crea una tabla de nombre temporal y su trigger, verifica cambios desde la interfaz, comprueba la búsqueda en el menú móvil y elimina sus objetos. Requiere el trigger de auditoría del esquema original.

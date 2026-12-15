@@ -264,3 +264,247 @@ p {
     max-width: 100%;
   }
 }
+
+body {
+  background: #f3f6fa;
+  font-family: Inter, "Segoe UI", system-ui, sans-serif;
+}
+aside {
+  background: linear-gradient(165deg, #101e33, #102839);
+  padding: 22px 15px;
+}
+aside h2 {
+  letter-spacing: -0.6px;
+  margin: 4px 6px 28px;
+}
+aside button,
+summary {
+  font-size: 12px;
+  padding: 11px 9px;
+}
+summary:after {
+  content: "›";
+  margin-left: auto;
+}
+details[open] summary:after {
+  transform: rotate(90deg);
+}
+details[open] {
+  background: #ffffff09;
+  border-radius: 8px;
+}
+.find {
+  margin: 16px 0 0;
+  background: #ffffff08;
+  border-color: #ffffff24;
+  color: #ddd;
+  width: 100%;
+}
+.find input::placeholder {
+  color: #aabccc;
+}
+footer svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  margin-bottom: 20px;
+}
+footer {
+  font-size: 12px;
+}
+header {
+  font-size: 13px;
+}
+h1 {
+  letter-spacing: -0.9px;
+}
+.bar {
+  margin: 18px 0 13px;
+}
+.run,
+.danger {
+  border-radius: 9px;
+  box-shadow: 0 2px 4px #08182917;
+}
+.run:hover {
+  background: #006659;
+}
+.editor,
+.grid {
+  box-shadow: 0 3px 10px #14293e08;
+  border-radius: 14px;
+}
+.editor {
+  background: #13243a;
+}
+.editor .code {
+  background: transparent;
+  padding: 0;
+  gap: 0;
+  align-items: stretch;
+}
+.code pre {
+  margin: 0;
+  padding: 16px 12px;
+  width: 50px;
+  flex: none;
+  text-align: right;
+  overflow: hidden;
+  border-right: 1px solid #ffffff15;
+  background: none;
+  color: #7793ad;
+  font:
+    15px/1.8 Consolas,
+    monospace;
+  max-height: 155px;
+  white-space: pre;
+}
+textarea {
+  height: 155px;
+  font-size: 15px;
+  padding: 16px;
+  min-width: 0;
+  white-space: pre;
+}
+.count {
+  background: #d7edea;
+  color: #07685c;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-weight: 600;
+}
+.grid {
+  max-height: 62vh;
+}
+th {
+  position: sticky;
+  top: 0;
+  background: #e8eff6;
+}
+td,
+th {
+  padding: 12px 15px;
+}
+td:has(button) {
+  padding: 8px 12px;
+}
+td button {
+  color: #55708b;
+}
+td button:hover {
+  color: #006554;
+}
+button[title="Eliminar fila"]:hover,
+.danger,
+.danger:hover {
+  background: #af2b42;
+  color: white;
+}
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.35;
+}
+dialog {
+  border: 0;
+  border-radius: 16px;
+  box-shadow: 0 28px 90px #0b182738;
+  width: min(92%, 500px);
+  color: #192c43;
+  padding: 22px;
+}
+dialog::backdrop {
+  background: #071a31a8;
+}
+dialog h3 {
+  margin: 0 0 12px;
+}
+dialog label {
+  display: grid;
+}
+dialog input {
+  padding: 10px;
+  background: #eff5f8;
+}
+dialog pre {
+  background: #eff4f8;
+  color: #26475e;
+  max-height: 40vh;
+  overflow: auto;
+  font:
+    14px/1.6 Consolas,
+    monospace;
+}
+dialog .bar {
+  justify-content: flex-end;
+  margin-bottom: 0;
+}
+:focus-visible {
+  outline: 2px solid #13ab99;
+  outline-offset: -2px;
+}
+@media (max-width: 760px) {
+  aside {
+    max-height: 215px;
+    padding: 12px;
+  }
+  .find {
+    margin: 5px 0;
+  }
+  aside h2 {
+    margin-bottom: 6px;
+  }
+  h1 {
+    font-size: 21px;
+  }
+  .bar label {
+    width: 100%;
+  }
+  textarea,
+  .code pre {
+    font-size: 13px;
+  }
+  footer {
+    display: none;
+  }
+  .bar {
+    gap: 6px;
+  }
+}
+
+.toggle {
+  display: none;
+}
+@media (max-width: 760px) {
+  aside {
+    max-height: 65dvh;
+  }
+  aside:not(.expanded) > :not(h2) {
+    display: none;
+  }
+  aside > * {
+    flex-shrink: 0;
+  }
+  aside h2 {
+    margin: 0;
+  }
+  .toggle {
+    display: flex;
+    width: auto;
+    margin-left: auto;
+    color: #9ae7d9;
+  }
+  .find {
+    min-height: 40px;
+  }
+  .bar label input,
+  .find input {
+    width: 100%;
+    font-size: 16px;
+  }
+  .bar button {
+    min-height: 40px;
+  }
+  td button {
+    padding: 10px;
+  }
+}

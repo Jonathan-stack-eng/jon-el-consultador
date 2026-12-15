@@ -29,8 +29,10 @@ async function api(route, body = {}) {
     },
     body: JSON.stringify(body),
   });
-  const data = await r.json();
-  if (!r.ok) throw Error(data.error);
+  const data = await r
+    .json()
+    .catch(() => ({ error: "Respuesta inesperada del servidor." }));
+  if (!r.ok || data.error) throw Error(data.error);
   return data;
 }
 const example = `SELECT pedido_id, nombre, fecha, total, estado
@@ -39,7 +41,7 @@ ORDER BY pedido_id;`;
 const templates = {
   Tabla:
     "CREATE TABLE mi_tabla (\n  id NUMBER PRIMARY KEY,\n  nombre VARCHAR2(120) NOT NULL\n);",
-  Trigger: `CREATE OR REPLACE TRIGGER mi_trigger
+  Trigger: `CREATE TRIGGER nuevo_trigger
 BEFORE INSERT OR UPDATE ON mi_tabla
 FOR EACH ROW
 BEGIN
@@ -47,6 +49,11 @@ BEGIN
 END;`,
 };
 function App() {
+  const [menu, setMenu] = useState(false);
+  const [dialog, setDialog] = useState(null);
+  const [search, setSearch] = useState("");
+  const matches = (name) =>
+    name.toLowerCase().includes(search.toLowerCase().trim());
   const [catalog, setCatalog] = useState({ tables: [], triggers: [] });
   const [sql, setSql] = useState(example);
   const [table, setTable] = useState("");
@@ -63,8 +70,14 @@ function App() {
     const start = performance.now();
     try {
       await fn();
+      setConnected(true);
     } catch (e) {
-      setError(e.message);
+      if (e instanceof TypeError) setConnected(false);
+      setError(
+        e instanceof TypeError
+          ? "Se perdió la conexión. Abre Web.cmd y actualiza el catálogo."
+          : e.message,
+      );
     } finally {
       setDuration(Math.round(performance.now() - start));
       setBusy(false);
@@ -85,28 +98,41 @@ function App() {
     });
   }, []);
   function editor(text) {
+    if (
+      sql !== example &&
+      sql !== text &&
+      !confirm("¿Reemplazar el contenido del editor?")
+    )
+      return;
     setTable("");
     setError("");
     show(null);
+    setMenu(false);
     setSql(text);
   }
   function open(name) {
     work(async () => {
       const data = await api("table", { table: name });
+      setMenu(false);
       setTable(name);
       show(data);
     });
   }
-  function execute(text) {
-    const confirmWrite = !/^\s*select\b/i.test(text);
-    if (
-      confirmWrite &&
-      !confirm(
-        "Esta sentencia puede modificar JON_LAB. Los cambios se guardarán al ejecutar.\n\n" +
-          text,
-      )
-    )
+  function execute(text, approved = false) {
+    if (!text.trim()) {
+      setError("Escribe una consulta antes de ejecutar.");
       return;
+    }
+    const confirmWrite = !/^\s*select\b/i.test(text);
+    if (confirmWrite && !approved) {
+      setDialog({
+        title: "Ejecutar en JON_LAB",
+        detail: text,
+        action: "Ejecutar y guardar",
+        submit: () => execute(text, true),
+      });
+      return;
+    }
     work(async () => {
       setTable("");
       show(null);
@@ -121,49 +147,44 @@ function App() {
     const remove = index == null;
     const column = result.fields[index];
     const type = result.types[column];
-    let value;
-    if (!remove) {
-      const current = row[index];
-      const initial =
-        type === "DATE" && current
-          ? current.slice(0, 19).replace("T", " ")
-          : (current ?? "");
-      value = prompt(
-        column +
-          " · " +
-          (type === "DATE" ? "AAAA-MM-DD HH:MM:SS" : type) +
-          " · Vacío = NULL",
-        initial,
-      );
-      if (value === null || value === initial) return;
-    }
+    const current = row[index];
+    const initial =
+      type === "DATE" && current
+        ? current.slice(0, 19).replace("T", " ")
+        : (current ?? "");
     const detail = result.fields
       .slice(2)
       .map((field, i) => field + " = " + (row[i + 2] ?? "NULL"))
       .join("\n");
-    if (
-      !confirm(
-        (remove
-          ? "Eliminar esta fila de " + table
-          : "Guardar " + column + " = " + (value || "NULL")) +
-          "?\n\n" +
-          detail,
-      )
-    )
-      return;
-    work(async () => {
-      await api("row", {
-        table,
-        column,
-        type,
-        value,
-        remove,
-        rid: row[0],
-        scn: row[1],
-        confirm: true,
-      });
-      show(null);
-      show(await api("table", { table }));
+    setDialog({
+      title: remove ? "Eliminar fila de " + table : "Editar " + column,
+      detail,
+      action: remove ? "Eliminar fila" : "Guardar cambio",
+      remove,
+      field: remove
+        ? null
+        : column +
+          " · " +
+          (type === "DATE" ? "AAAA-MM-DD HH:MM:SS" : type) +
+          " · Vacío = NULL",
+      initial,
+      submit: (value) => {
+        if (!remove && value === initial) return;
+        work(async () => {
+          await api("row", {
+            table,
+            column,
+            type,
+            value,
+            remove,
+            rid: row[0],
+            scn: row[1],
+            confirm: true,
+          });
+          show(null);
+          show(await api("table", { table }));
+        });
+      },
     });
   }
   const offset = table ? 2 : 0;
@@ -175,13 +196,71 @@ function App() {
     ) || [];
   return (
     <div className="shell">
-      <aside>
+      {dialog && (
+        <dialog
+          ref={(el) => {
+            if (el && !el.open) el.showModal();
+          }}
+          onCancel={() => setDialog(null)}
+        >
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              const value = new FormData(e.currentTarget).get("value");
+              setDialog(null);
+              dialog.submit(value);
+            }}
+          >
+            <h3>{dialog.title}</h3>
+            <pre>{dialog.detail}</pre>
+            {dialog.field && (
+              <label>
+                {dialog.field}
+                <input autoFocus name="value" defaultValue={dialog.initial} />
+              </label>
+            )}
+            <div className="bar">
+              <button type="button" onClick={() => setDialog(null)}>
+                Cancelar
+              </button>
+              <button className={dialog.remove ? "danger" : "run"}>
+                {dialog.action}
+              </button>
+            </div>
+          </form>
+        </dialog>
+      )}
+      <aside className={menu ? "expanded" : ""}>
         <h2>
           <Database /> Jon el Consultador
+          <button
+            className="toggle"
+            aria-expanded={menu}
+            onClick={() => setMenu(!menu)}
+          >
+            {menu ? "Cerrar" : "Explorar"}
+            <ChevronDown />
+          </button>
         </h2>
-        <button className={!table ? "active" : ""} onClick={() => editor(sql)}>
+        <button
+          className={!table ? "active" : ""}
+          disabled={busy}
+          onClick={() => {
+            setMenu(false);
+            if (table) editor(sql);
+          }}
+        >
           <Terminal /> Editor SQL
         </button>
+        <label className="find">
+          <Search />
+          <input
+            aria-label="Buscar objetos"
+            placeholder="Buscar tablas o triggers"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+        </label>
         {Object.entries(templates).map(([kind, template]) => (
           <section key={kind}>
             <div className="group">
@@ -192,7 +271,7 @@ function App() {
               </button>
             </div>
             {kind === "Tabla"
-              ? catalog.tables.map((t) => (
+              ? catalog.tables.filter(matches).map((t) => (
                   <button
                     disabled={busy}
                     key={t}
@@ -203,47 +282,72 @@ function App() {
                     {t}
                   </button>
                 ))
-              : catalog.triggers.map(([name, target, status, valid]) => (
-                  <details key={name}>
-                    <summary>
-                      <Zap />
-                      {name}
-                    </summary>
-                    <small>
-                      {target} · {status} · {valid}
-                    </small>
-                    <button
-                      onClick={() =>
-                        work(async () =>
-                          editor((await api("source", { name })).sql),
-                        )
-                      }
-                    >
-                      Editar código
-                    </button>
-                    <button
-                      onClick={() =>
-                        editor(
-                          "ALTER TRIGGER " +
-                            name +
-                            " " +
-                            (status === "ENABLED" ? "DISABLE" : "ENABLE") +
-                            ";",
-                        )
-                      }
-                    >
-                      Cambiar estado
-                    </button>
-                    <button
-                      onClick={() => editor("DROP TRIGGER " + name + ";")}
-                    >
-                      Eliminar trigger
-                    </button>
-                  </details>
-                ))}
+              : catalog.triggers
+                  .filter(([name]) => matches(name))
+                  .map(([name, target, status, valid]) => (
+                    <details key={name}>
+                      <summary>
+                        <Zap />
+                        {name}
+                      </summary>
+                      <small>
+                        {target} · {status} · {valid}
+                      </small>
+                      <button
+                        onClick={() =>
+                          work(async () =>
+                            editor((await api("source", { name })).sql),
+                          )
+                        }
+                      >
+                        Editar código
+                      </button>
+                      <button
+                        onClick={() =>
+                          editor(
+                            "ALTER TRIGGER " +
+                              name +
+                              " " +
+                              (status === "ENABLED" ? "DISABLE" : "ENABLE") +
+                              ";",
+                          )
+                        }
+                      >
+                        Cambiar estado
+                      </button>
+                      <button
+                        onClick={() => editor("DROP TRIGGER " + name + ";")}
+                      >
+                        Eliminar trigger
+                      </button>
+                    </details>
+                  ))}
           </section>
         ))}
-        <footer>Jonathan Cabrera</footer>
+        <footer>
+          <svg viewBox="0 0 220 116" aria-hidden="true">
+            <g stroke="#4cdcc1" strokeWidth="1.3" fill="none">
+              <path
+                strokeDasharray="4 4"
+                d="M16 88 105 38 202 92M42 55 110 96 179 56"
+              />
+              {[0, 1, 2].map((i) => (
+                <g
+                  key={i}
+                  transform={
+                    "translate(" + [80, 18, 144][i] + " " + [8, 56, 56][i] + ")"
+                  }
+                >
+                  <path d="M0 11v30a29 10 0 0 0 58 0V11" fill="#1d4354" />
+                  <ellipse cx="29" cy="11" rx="29" ry="10" fill="#286571" />
+                  <path d="M0 25a29 10 0 0 0 58 0" />
+                  <circle cx="45" cy="39" r="2" fill="#83efdb" />
+                </g>
+              ))}
+            </g>
+          </svg>
+          Jonathan Cabrera
+        </footer>
       </aside>
       <main>
         <header>
@@ -301,23 +405,38 @@ function App() {
               <div>
                 <Code2 /> Consulta.sql <small>Ctrl + Enter</small>
               </div>
-              <textarea
-                aria-label="SQL"
-                spellCheck={false}
-                value={sql}
-                onChange={(e) => setSql(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.ctrlKey && e.key === "Enter") {
-                    e.preventDefault();
-                    execute(sql);
-                  }
-                }}
-              />
+              <div className="code">
+                <pre aria-hidden="true">
+                  {sql
+                    .split("\n")
+                    .map((_, i) => i + 1)
+                    .join("\n")}
+                </pre>
+                <textarea
+                  wrap="off"
+                  onScroll={(e) => {
+                    e.target.previousSibling.scrollTop = e.target.scrollTop;
+                  }}
+                  aria-label="SQL"
+                  spellCheck={false}
+                  value={sql}
+                  onChange={(e) => setSql(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.ctrlKey && e.key === "Enter") {
+                      e.preventDefault();
+                      execute(sql);
+                    }
+                  }}
+                />
+              </div>
             </div>
           )}
           {error && <pre role="alert">{error}</pre>}
           <div className="bar">
             <h3>Resultados</h3>
+            {result?.fields.length > 0 && (
+              <span className="count">{rows.length}</span>
+            )}
             <small>
               {busy ? "Ejecutando…" : result ? duration + " ms" : ""}
             </small>
@@ -390,7 +509,12 @@ function App() {
                           <td>
                             <button
                               title="Eliminar fila"
-                              disabled={busy}
+                              disabled={
+                                busy ||
+                                (table === "JON_PEDIDOS" &&
+                                  row[result.fields.indexOf("ESTADO")] !==
+                                    "BORRADOR")
+                              }
                               onClick={() => change(row)}
                             >
                               <Trash2 />
@@ -401,6 +525,13 @@ function App() {
                     ))}
                   </tbody>
                 </table>
+              )}
+              {result.fields.length > 0 && !rows.length && (
+                <p>
+                  {filter
+                    ? "Ninguna fila coincide con el filtro."
+                    : "Sin registros."}
+                </p>
               )}
               <p>
                 {result.fields.length
