@@ -1,0 +1,19 @@
+name: Oracle Free
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  laboratorio:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Iniciar base de datos temporal
+        run: |
+          export ORACLE_PASSWORD="Db$(openssl rand -hex 12)"
+          export APP_USER_PASSWORD="Lab$(openssl rand -hex 12)"
+          docker compose up -d --wait
+      - name: Instalar y comprobar los ejercicios
+        run: |
+          bash verificar.sh
+

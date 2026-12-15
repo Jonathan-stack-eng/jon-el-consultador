@@ -1,0 +1,40 @@
+# Jon el Consultador
+
+Laboratorio de Oracle SQL y PL/SQL con pedidos y clientes ficticios. Autor del proyecto: Jonathan Cabrera.
+
+## Ejecutar en Windows
+
+Con Docker en ejecución, copia `.env.example` a `.env` y rellena las dos contraseñas con valores distintos. El archivo local está excluido de Git. El puerto de Oracle queda accesible solo desde esta PC.
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d --wait
+docker compose exec -w /lab oracle sqlplus -L JON_LAB@//localhost:1521/FREEPDB1 @instalar.sql
+```
+
+SQL*Plus solicita la contraseña de `JON_LAB`. Ejecuta la instalación una sola vez en un esquema vacío. Oracle confirma implícitamente las sentencias DDL, así que un fallo de instalación puede dejar objetos creados. También puedes usar una instancia de Oracle Database 23ai existente con un esquema vacío llamado `JON_LAB`, cuota de almacenamiento y permisos de conexión y creación de tablas, vistas, procedimientos y triggers. Desde la carpeta `sql`, abre los scripts en SQL*Plus o SQLcl.
+
+## Prácticas
+
+| Script | Práctica |
+| --- | --- |
+| `consultas.sql` | CTE, `LAG`, ranking con empates, sumas acumuladas y búsqueda con variables bind |
+| `administracion.sql` | Esquema, restricciones, índice compuesto y plan de ejecución |
+| `pruebas.sql` | Borrar un borrador, bloquear el borrado de un pagado, auditar cambios y deshacer la transacción |
+
+```powershell
+docker compose exec -w /lab oracle sqlplus -L JON_LAB@//localhost:1521/FREEPDB1 @consultas.sql
+docker compose exec -w /lab oracle sqlplus -L JON_LAB@//localhost:1521/FREEPDB1 @administracion.sql
+docker compose exec -w /lab oracle sqlplus -L JON_LAB@//localhost:1521/FREEPDB1 @pruebas.sql
+```
+
+Los totales pagados de enero, febrero y marzo son 120, 270 y 250. La diferencia compara los meses con ventas registradas. El ranking muestra los dos primeros puestos de cada mes e incluye empates. En un conjunto tan pequeño, el optimizador puede preferir una lectura completa de la tabla.
+
+## Protección de datos
+
+- La búsqueda usa SQL estático y parámetros PL/SQL. Las pruebas comprueban que los apóstrofes y comodines se manejan como texto.
+- La vista de solo lectura omite el correo y la función de búsqueda devuelve únicamente identificador y nombre. Para una cuenta lectora, concede `SELECT` sobre `JON_LAB.JON_PEDIDOS_PUBLICOS` y `EXECUTE` sobre `JON_LAB.JON_BUSCAR_CLIENTE`. Reserva `EXECUTE` sobre `JON_LAB.JON_ELIMINAR_BORRADOR` para cuentas operadoras. Otorga privilegios sobre estos objetos a cuentas dedicadas y limita el acceso al esquema dueño.
+- El borrado se limita a un identificador y al estado `BORRADOR` en una sola sentencia. El operador controla `COMMIT` o `ROLLBACK`.
+- El trigger guarda el usuario de sesión y los cambios de estado e importe. La auditoría pertenece a la misma transacción y se revierte junto con ella.
+
+[Referencia de Oracle sobre SQL y PL/SQL](https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/database-pl-sql-language-reference.pdf) · [Imagen de Oracle Free utilizada](https://github.com/gvenzl/oci-oracle-free)
