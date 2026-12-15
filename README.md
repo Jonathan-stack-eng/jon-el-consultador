@@ -38,3 +38,18 @@ Los totales pagados de enero, febrero y marzo son 120, 270 y 250. La diferencia 
 - El trigger guarda el usuario de sesión y los cambios de estado e importe. La auditoría pertenece a la misma transacción y se revierte junto con ella.
 
 [Referencia de Oracle sobre SQL y PL/SQL](https://docs.oracle.com/en/database/oracle/oracle-database/19/lnpls/database-pl-sql-language-reference.pdf) · [Imagen de Oracle Free utilizada](https://github.com/gvenzl/oci-oracle-free)
+
+## Acceso con WSL 2 y Ubuntu 24.04
+
+En la PC configurada, abre **Consultar.cmd** para iniciar Docker, levantar Oracle y entrar en SQL*Plus. Usa la contraseña de JON_LAB indicada por APP_USER_PASSWORD en el archivo local .env. La primera ejecución de Ubuntu puede pedir crear un usuario Linux.
+
+En SQL*Plus puedes ejecutar los siguientes comandos sobre la base ya instalada.
+
+```sql
+@consultas.sql
+@pruebas.sql
+select * from jon_pedidos_publicos order by pedido_id;
+exit
+```
+
+Para detener el servicio desde PowerShell en esta carpeta y conservar el volumen de datos, ejecuta `wsl -d Ubuntu-24.04 -u root -- docker compose stop`.
