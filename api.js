@@ -1,0 +1,214 @@
+import http from "node:http";
+import { readFile, writeFile } from "node:fs/promises";
+import { randomBytes } from "node:crypto";
+import oracle from "oracledb";
+
+process.env.TZ = "UTC";
+const host = "127.0.0.1:3417";
+const key = randomBytes(32).toString("hex");
+const db = await oracle.createPool({
+  user: "JON_LAB",
+  password: process.env.APP_USER_PASSWORD,
+  connectString: "127.0.0.1:1521/FREEPDB1",
+  poolMin: 1,
+  poolMax: 4,
+  queueTimeout: 8000,
+});
+function check(condition, message = "Parámetro incorrecto") {
+  if (!condition) throw new Error(message);
+}
+function identifier(value) {
+  check(
+    typeof value === "string" && /^[A-Z][A-Z0-9_$#]{0,127}$/.test(value),
+    "Identificador no admitido",
+  );
+  return '"' + value + '"';
+}
+async function query(c, sql, binds = {}) {
+  const result = await c.execute(sql, binds, {
+    maxRows: 201,
+    fetchArraySize: 50,
+    fetchTypeHandler: (m) => {
+      if (
+        [
+          oracle.DB_TYPE_CLOB,
+          oracle.DB_TYPE_BLOB,
+          oracle.DB_TYPE_NCLOB,
+          oracle.DB_TYPE_CURSOR,
+          oracle.DB_TYPE_BFILE,
+          oracle.DB_TYPE_OBJECT,
+        ].includes(m.dbType)
+      )
+        throw Error(
+          "Convierte los objetos y LOB a texto corto en la consulta.",
+        );
+      if (m.dbType === oracle.DB_TYPE_NUMBER) return { type: oracle.STRING };
+    },
+  });
+  return {
+    fields: result.metaData?.map((m) => m.name) || [],
+    rows: result.rows?.slice(0, 200) || [],
+    more: result.rows?.length > 200,
+    affected: result.rowsAffected,
+  };
+}
+async function run(c, path, body) {
+  if (path === "/api/catalog") {
+    const tables = await query(
+      c,
+      "select table_name from user_tables where nested='NO' order by 1",
+    );
+    const triggers = await query(
+      c,
+      `select t.trigger_name,t.table_name,t.status,o.status
+      from user_triggers t join user_objects o on o.object_name=t.trigger_name
+      and o.object_type='TRIGGER' order by 1`,
+    );
+    return { tables: tables.rows.flat(), triggers: triggers.rows };
+  }
+  if (path === "/api/sql") {
+    check(typeof body.sql === "string" && body.sql.trim());
+    let sql = body.sql
+      .trim()
+      .replace(/\n\s*\/$/, "")
+      .trim();
+    if (
+      !/^(begin|declare|create\s+(or\s+replace\s+)?(trigger|procedure|function|package|type))\b/i.test(
+        sql,
+      )
+    )
+      sql = sql.replace(/;$/, "");
+    if (!body.confirm) check(/^select\b/i.test(sql), "Confirma la sentencia.");
+    const info = body.confirm ? {} : await c.getStatementInfo(sql);
+    if (info.statementType !== oracle.STMT_TYPE_SELECT)
+      check(body.confirm === true, "Confirma la ejecución de esta sentencia.");
+    const result = await query(c, sql);
+    if (/^create/i.test(sql)) {
+      const errors = await query(
+        c,
+        "select name,line,text from user_errors where attribute='ERROR' order by name,sequence",
+      );
+      result.errors = errors.rows;
+    }
+    return result;
+  }
+  if (path === "/api/source") {
+    const source = await query(
+      c,
+      "select text from user_source where type='TRIGGER' and name=:name order by line",
+      { name: body.name },
+    );
+    check(
+      source.rows.length && !source.more,
+      "Abre el código completo desde USER_SOURCE.",
+    );
+    return { sql: "CREATE OR REPLACE " + source.rows.flat().join("") };
+  }
+  const table = identifier(body.table);
+  if (path === "/api/table") {
+    const data = await query(
+      c,
+      "select t.rowid, t.ora_rowscn, t.* from " + table + " t",
+    );
+    const meta = await query(
+      c,
+      `select column_name,data_type from user_tab_cols
+      where table_name=:name and hidden_column='NO' and virtual_column='NO' and identity_column='NO'`,
+      { name: body.table },
+    );
+    return { ...data, types: Object.fromEntries(meta.rows) };
+  }
+  check(path === "/api/row" && body.confirm === true);
+  const binds = { rid: body.rid, scn: body.scn };
+  const where = " where rowid=:rid and ora_rowscn=:scn";
+  const locked = await query(
+    c,
+    "select rowid from " + table + where + " for update nowait",
+    binds,
+  );
+  check(locked.rows.length === 1, "La fila cambió. Recarga la tabla.");
+  let result;
+  if (body.remove && body.table === "JON_PEDIDOS") {
+    const pedido = await query(
+      c,
+      "select pedido_id from jon_pedidos where rowid=:rid",
+      { rid: body.rid },
+    );
+    await query(c, "begin jon_eliminar_borrador(:id); end;", {
+      id: Number(pedido.rows[0][0]),
+    });
+    return { affected: 1 };
+  }
+  if (body.remove) {
+    result = await query(c, "delete from " + table + " where rowid=:rid", {
+      rid: body.rid,
+    });
+  } else {
+    const col = identifier(body.column);
+    const set =
+      body.type === "DATE" ? "to_date(:val,'YYYY-MM-DD HH24:MI:SS')" : ":val";
+    result = await query(
+      c,
+      "update " + table + " set " + col + "=" + set + " where rowid=:rid",
+      { rid: body.rid, val: body.value || null },
+    );
+  }
+  check(result.affected === 1, "No se modificó la fila.");
+  return result;
+}
+const types = { html: "text/html", js: "text/javascript", css: "text/css" };
+http
+  .createServer(async (req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
+    );
+    let c;
+    try {
+      check(req.headers.host === host);
+      if (req.method === "GET") {
+        const path = req.url === "/" ? "/index.html" : req.url;
+        check(/^\/(index\.html|assets\/[\w-]+\.(js|css))$/.test(path));
+        res.setHeader(
+          "Content-Type",
+          types[path.split(".").pop()] + "; charset=utf-8",
+        );
+        return res.end(await readFile("dist" + path));
+      }
+      res.setHeader("Content-Type", "application/json");
+      if (
+        req.method !== "POST" ||
+        req.headers.authorization !== "Bearer " + key ||
+        (req.headers.origin && req.headers.origin !== "http://" + host)
+      ) {
+        res.statusCode = 403;
+        return res.end(
+          JSON.stringify({
+            error: "Abre el enlace de la consola para iniciar sesión.",
+          }),
+        );
+      }
+      let raw = "";
+      req.setEncoding("utf8");
+      for await (const chunk of req) {
+        raw += chunk;
+        check(raw.length <= 100000);
+      }
+      c = await db.getConnection();
+      c.callTimeout = 20000;
+      const result = JSON.stringify(await run(c, req.url, JSON.parse(raw)));
+      check(result.length < 8000000, "Reduce el tamaño del resultado.");
+      await c.commit();
+      res.end(result);
+    } catch (error) {
+      res.statusCode = 400;
+      res.end(JSON.stringify({ error: error.message.split("Help:")[0] }));
+    } finally {
+      if (c) await c.close({ drop: true });
+    }
+  })
+  .listen(3417, "127.0.0.1", async () => {
+    await writeFile(".web-url", "http://" + host + "/#" + key);
+    console.log("Servidor disponible. Abre Web.cmd para entrar.");
+  });

@@ -53,3 +53,15 @@ exit
 ```
 
 Para detener el servicio desde PowerShell en esta carpeta y conservar el volumen de datos, ejecuta `wsl -d Ubuntu-24.04 -u root -- docker compose stop`.
+
+## Aplicación React y API
+
+En esta PC abre **Web.cmd**. Inicia el laboratorio en Ubuntu 24.04 y abre la web local en el navegador. Mantén las ventanas de servicio abiertas mientras trabajas. En una instalación nueva usa Node 24, pnpm 11, ejecuta `pnpm install --frozen-lockfile` y `pnpm build` y completa primero la instalación del esquema indicada arriba.
+
+El servidor escucha en 127.0.0.1:3417. El archivo privado .web-url contiene el acceso de la sesión. Se genera al iniciar la API y el navegador retira la clave de la barra de direcciones. Si vuelves a abrir una pestaña sin sesión, usa Web.cmd.
+
+El editor da permisos de propietario JON_LAB. Ejecuta una sentencia SQL o un bloque PL/SQL por petición. Las escrituras se confirman al terminar y el DDL de Oracle puede confirmar cambios de forma implícita. El editor permite ejecutar DELETE directamente. El botón de borrado de JON_PEDIDOS usa el procedimiento que exige estado BORRADOR.
+
+El explorador muestra hasta 200 filas. El filtro actúa sobre esas filas. Para buscar en toda la tabla usa WHERE en el editor. Las acciones de tabla y trigger preparan una sentencia editable. Revisa el texto antes de pulsar Ejecutar. Los cambios de celdas admiten texto, números y fechas en tablas ordinarias con ROWID.
+
+La API usa POST con JSON y autorización Bearer local. Sus rutas son /api/catalog, /api/table, /api/row, /api/source y /api/sql.

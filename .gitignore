@@ -1,2 +1,6 @@
 .env
 *.log
+node_modules/
+dist/
+.web-url
+.runtime/
