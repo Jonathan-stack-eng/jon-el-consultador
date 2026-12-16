@@ -1,6 +1,30 @@
 # Jon el Consultador
 
-Laboratorio de Oracle SQL y PL/SQL con pedidos y clientes ficticios. Autor del proyecto: Jonathan Cabrera.
+Consola local de Oracle con editor SQL, gestión de tablas y triggers, auditoría y pruebas de navegador.
+
+Creé este laboratorio para trabajar con Oracle desde una interfaz React y probar cómo se comportan los datos cuando dos personas editan una fila o cuando se revierte una operación.
+
+![Consulta de pedidos por estado en Oracle con estadísticas y el trigger de auditoría desplegado](docs/consulta.png)
+
+## Reproduce la consulta
+
+```sql
+SELECT estado, COUNT(*) AS pedidos,
+       SUM(total) AS importe, ROUND(AVG(total), 2) AS promedio
+FROM jon_pedidos
+GROUP BY estado
+ORDER BY importe DESC;
+```
+
+Con los [datos de ejemplo](sql/datos.sql), los cuatro pedidos pagados suman 640 y promedian 160. El borrador y el pedido cancelado aparecen en grupos independientes.
+
+## Cómo se protegen las ediciones
+
+- La [API Node.js](api.js) comprueba la fila y su versión mediante `ROWID` y `ORA_ROWSCN` antes de aplicar un cambio desde la cuadrícula.
+- El [procedimiento de borrado](sql/esquema.sql) solo elimina borradores. El trigger registra cambios y eliminaciones dentro de la misma transacción. Las [pruebas PL/SQL](sql/pruebas.sql) comprueban que `ROLLBACK` también revierte la auditoría.
+- La [prueba en Edge](verificar-web.mjs) crea una tabla temporal, modifica registros, gestiona un trigger y comprueba el menú móvil.
+
+El editor ejecuta instrucciones con los permisos del propietario del esquema. Úsalo en un laboratorio local con datos ficticios.
 
 ## Ejecutar en Windows
 
@@ -69,3 +93,7 @@ La API usa POST con JSON y autorización Bearer local. Sus rutas son /api/catalo
 ### Prueba de navegador
 
 Con el laboratorio instalado, el servicio local activo y Microsoft Edge disponible, ejecuta `node verificar-web.mjs`. La prueba crea una tabla de nombre temporal y su trigger, verifica cambios desde la interfaz, comprueba la búsqueda en el menú móvil y elimina sus objetos. Requiere el trigger de auditoría del esquema original.
+
+---
+
+[Jonathan Cabrera](https://github.com/Jonathan-stack-eng) · [LinkedIn](https://www.linkedin.com/in/jonathan-cabrera-16b753243/)
