@@ -1,6 +1,7 @@
 import http from "node:http";
 import { writeFile } from "node:fs/promises";
-import { createReadStream } from "node:fs";
+import { createReadStream, readdirSync } from "node:fs";
+import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { randomBytes } from "node:crypto";
 import oracle from "oracledb";
@@ -161,6 +162,16 @@ async function run(c, path, body) {
   return result;
 }
 const types = { html: "text/html", js: "text/javascript", css: "text/css" };
+const staticFiles = new Map([["/", { filename: "dist/index.html", type: types.html }],
+  ["/index.html", { filename: "dist/index.html", type: types.html }]]);
+for (const entry of readdirSync("dist/assets", { withFileTypes: true })) {
+  if (!entry.isFile() || !/^[\w-]+\.(js|css)$/.test(entry.name)) continue;
+  const filename = join("dist", "assets", entry.name);
+  staticFiles.set("/assets/" + entry.name, {
+    filename,
+    type: types[entry.name.split(".").pop()],
+  });
+}
 http
   .createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -173,13 +184,13 @@ http
     try {
       check(req.headers.host === host);
       if (req.method === "GET") {
-        const path = req.url === "/" ? "/index.html" : req.url;
-        check(/^\/(index\.html|assets\/[\w-]+\.(js|css))$/.test(path));
-        res.setHeader(
-          "Content-Type",
-          types[path.split(".").pop()] + "; charset=utf-8",
-        );
-        await pipeline(createReadStream("dist" + path), res);
+        const asset = staticFiles.get(req.url);
+        if (!asset) {
+          res.writeHead(404, { "Content-Type": "text/plain; charset=utf-8" });
+          return res.end("Recurso no encontrado.");
+        }
+        res.setHeader("Content-Type", asset.type + "; charset=utf-8");
+        await pipeline(createReadStream(asset.filename), res);
         return;
       }
       res.setHeader("Content-Type", "application/json");
