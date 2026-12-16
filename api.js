@@ -78,10 +78,11 @@ async function run(c, path, body) {
       )
     )
       sql = sql.replace(/;$/, "");
-    if (!body.confirm) check(/^select\b/i.test(sql), "Confirma la sentencia.");
-    const info = body.confirm ? {} : await c.getStatementInfo(sql);
-    if (info.statementType !== oracle.STMT_TYPE_SELECT)
-      check(body.confirm === true, "Confirma la ejecución de esta sentencia.");
+    if (body.confirm !== true) {
+      check(/^select\b/i.test(sql), "Confirma la sentencia.");
+      const info = await c.getStatementInfo(sql);
+      check(info.statementType === oracle.STMT_TYPE_SELECT, "Confirma la sentencia.");
+    }
     const result = await query(c, sql);
     if (/^create/i.test(sql)) {
       const errors = await query(

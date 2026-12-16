@@ -85,7 +85,6 @@ function App() {
   }
   async function catalogRefresh() {
     setCatalog(await api("catalog"));
-    setConnected(true);
   }
   function show(data) {
     setResult(data);
