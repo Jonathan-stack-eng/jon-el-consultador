@@ -1,5 +1,7 @@
 import http from "node:http";
-import { readFile, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
+import { createReadStream } from "node:fs";
+import { pipeline } from "node:stream/promises";
 import { randomBytes } from "node:crypto";
 import oracle from "oracledb";
 
@@ -10,8 +12,9 @@ const db = await oracle.createPool({
   user: "JON_LAB",
   password: process.env.APP_USER_PASSWORD,
   connectString: "127.0.0.1:1521/FREEPDB1",
-  poolMin: 1,
+  poolMin: 0,
   poolMax: 4,
+  queueMax: 12,
   queueTimeout: 8000,
 });
 function check(condition, message = "Parámetro incorrecto") {
@@ -161,6 +164,7 @@ const types = { html: "text/html", js: "text/javascript", css: "text/css" };
 http
   .createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
+    res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader(
       "Content-Security-Policy",
       "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; object-src 'none'",
@@ -175,7 +179,8 @@ http
           "Content-Type",
           types[path.split(".").pop()] + "; charset=utf-8",
         );
-        return res.end(await readFile("dist" + path));
+        await pipeline(createReadStream("dist" + path), res);
+        return;
       }
       res.setHeader("Content-Type", "application/json");
       if (
@@ -203,6 +208,11 @@ http
       await c.commit();
       res.end(result);
     } catch (error) {
+      if (res.destroyed || res.headersSent) return;
+      if (error.code === "NJS-076" || error.code === "NJS-040") {
+        res.writeHead(503, { "Retry-After": "2" });
+        return res.end(JSON.stringify({ error: "La base de datos está ocupada. Reintenta." }));
+      }
       res.statusCode = 400;
       res.end(JSON.stringify({ error: error.message.split("Help:")[0] }));
     } finally {
