@@ -1,4 +1,4 @@
-# Jon el Consultador
+# Brújula SQL
 
 Consola local de Oracle con editor SQL, gestión de tablas y triggers, auditoría y pruebas de navegador.
 

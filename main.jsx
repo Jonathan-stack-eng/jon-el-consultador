@@ -231,7 +231,7 @@ function App() {
       )}
       <aside className={menu ? "expanded" : ""}>
         <h2>
-          <Database /> Jon el Consultador
+          <Database /> Brújula SQL
           <button
             className="toggle"
             aria-expanded={menu}
