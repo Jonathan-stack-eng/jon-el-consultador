@@ -4,7 +4,7 @@ Consola local de Oracle con editor SQL, gestión de tablas y triggers, auditorí
 
 Creé este laboratorio para trabajar con Oracle desde una interfaz React y probar cómo se comportan los datos cuando dos personas editan una fila o cuando se revierte una operación.
 
-![Consulta de pedidos por estado en Oracle con estadísticas y el trigger de auditoría desplegado](docs/consulta.png)
+![Consulta de pedidos por estado en Oracle con estadísticas y el trigger de auditoría desplegado](.github/consulta.png)
 
 ## Reproduce la consulta
 

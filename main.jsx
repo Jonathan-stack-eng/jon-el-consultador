@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Database,
@@ -187,12 +187,14 @@ function App() {
     });
   }
   const offset = table ? 2 : 0;
-  const rows =
-    result?.rows.filter((r) =>
-      r
-        .slice(offset)
-        .some((v) => String(v).toLowerCase().includes(filter.toLowerCase())),
-    ) || [];
+  const rows = useMemo(() => {
+    if (!result) return [];
+    if (!filter) return result.rows;
+    const term = filter.toLowerCase();
+    return result.rows.filter(row =>
+      row.some((value, i) => i >= offset && String(value).toLowerCase().includes(term)),
+    );
+  }, [result, offset, filter]);
   return (
     <div className="shell">
       {dialog && (
