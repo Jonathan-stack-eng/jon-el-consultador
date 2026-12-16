@@ -1,6 +1,6 @@
 import http from "node:http";
 import { writeFile } from "node:fs/promises";
-import { createReadStream, readdirSync } from "node:fs";
+import { readFileSync, statSync, createReadStream, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { randomBytes } from "node:crypto";
@@ -172,6 +172,17 @@ for (const entry of readdirSync("dist/assets", { withFileTypes: true })) {
     type: types[entry.name.split(".").pop()],
   });
 }
+// Mantener solo recursos públicos pequeños hasta el próximo reinicio.
+const cached = new Map();
+let remaining = 512 * 1024;
+for (const { filename } of staticFiles.values()) {
+  if (cached.has(filename)) continue;
+  const stat = statSync(filename, { throwIfNoEntry: false });
+  if (!stat?.isFile() || stat.size > Math.min(remaining, 256 * 1024)) continue;
+  const content = readFileSync(filename);
+  cached.set(filename, content);
+  remaining -= content.length;
+}
 http
   .createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -190,6 +201,8 @@ http
           return res.end("Recurso no encontrado.");
         }
         res.setHeader("Content-Type", asset.type + "; charset=utf-8");
+        const content = cached.get(asset.filename);
+        if (content) return res.end(content);
         await pipeline(createReadStream(asset.filename), res);
         return;
       }
