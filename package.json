@@ -4,6 +4,7 @@
   "type": "module",
   "scripts": {
     "build": "vite build",
+    "build:cloud": "vite build --mode sqlite --outDir dist-cloud && node -e \"require('fs').copyFileSync('cloud-headers','dist-cloud/_headers')\"",
     "start": "node --env-file=.env api.js"
   },
   "dependencies": {

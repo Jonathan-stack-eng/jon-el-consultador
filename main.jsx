@@ -16,7 +16,8 @@ import {
 } from "lucide-react";
 import "./style.css";
 
-if (location.hash) {
+const sqlite = import.meta.env.MODE === "sqlite";
+if (!sqlite && location.hash) {
   sessionStorage.token = location.hash.slice(1);
   history.replaceState(null, "", "/");
 }
@@ -29,6 +30,10 @@ async function api(route, body = {}) {
     },
     body: JSON.stringify(body),
   });
+  if (sqlite && (r.status === 401 || r.status === 429)) {
+    delete sessionStorage.token;
+    window.dispatchEvent(new Event("locked"));
+  }
   const data = await r
     .json()
     .catch(() => ({ error: "Respuesta inesperada del servidor." }));
@@ -39,9 +44,9 @@ const example = `SELECT pedido_id, nombre, fecha, total, estado
 FROM jon_pedidos_publicos
 ORDER BY pedido_id;`;
 const templates = {
-  Tabla:
+  Tabla: sqlite ? "CREATE TABLE mi_tabla (id INTEGER PRIMARY KEY, nombre TEXT NOT NULL);" :
     "CREATE TABLE mi_tabla (\n  id NUMBER PRIMARY KEY,\n  nombre VARCHAR2(120) NOT NULL\n);",
-  Trigger: `CREATE TRIGGER nuevo_trigger
+  Trigger: sqlite ? "CREATE TRIGGER nuevo_trigger AFTER INSERT ON mi_tabla BEGIN UPDATE mi_tabla SET nombre=TRIM(NEW.nombre) WHERE id=NEW.id; END;" : `CREATE TRIGGER nuevo_trigger
 BEFORE INSERT OR UPDATE ON mi_tabla
 FOR EACH ROW
 BEGIN
@@ -75,7 +80,7 @@ function App() {
       if (e instanceof TypeError) setConnected(false);
       setError(
         e instanceof TypeError
-          ? "Se perdió la conexión. Abre Web.cmd y actualiza el catálogo."
+          ? (sqlite ? "Revisa tu conexión y vuelve a intentar." : "Se perdió la conexión. Abre Web.cmd y actualiza el catálogo.")
           : e.message,
       );
     } finally {
@@ -303,7 +308,7 @@ function App() {
                       >
                         Editar código
                       </button>
-                      <button
+                      {!sqlite && <button
                         onClick={() =>
                           editor(
                             "ALTER TRIGGER " +
@@ -315,7 +320,7 @@ function App() {
                         }
                       >
                         Cambiar estado
-                      </button>
+                      </button>}
                       <button
                         onClick={() => editor("DROP TRIGGER " + name + ";")}
                       >
@@ -353,7 +358,8 @@ function App() {
       <main>
         <header>
           <span className={connected ? "online" : ""}>●</span> JON_LAB <i>/</i>{" "}
-          FREEPDB1
+          {sqlite ? "SQLite" : "FREEPDB1"}
+          {sqlite && <button onClick={()=>{delete sessionStorage.token;location.reload()}}>Salir</button>}
           <button
             title="Actualizar catálogo"
             disabled={busy}
@@ -372,7 +378,7 @@ function App() {
                     editor(
                       "ALTER TABLE " +
                         table +
-                        " ADD (nueva_columna VARCHAR2(100));",
+                        (sqlite ? " ADD COLUMN nueva_columna TEXT;" : " ADD (nueva_columna VARCHAR2(100));"),
                     )
                   }
                 >
@@ -554,4 +560,24 @@ function App() {
     </div>
   );
 }
-createRoot(document.getElementById("root")).render(<App />);
+function Access() {
+  const [open,setOpen]=useState(Boolean(sessionStorage.token))
+  const [error,setError]=useState("")
+  useEffect(()=>{
+    const lock=()=>{setOpen(false);setError("Revisa tu clave e inténtalo de nuevo.")}
+    window.addEventListener("locked",lock)
+    return ()=>window.removeEventListener("locked",lock)
+  },[])
+  if(open) return <App />
+  return <form className="access" onSubmit={e=>{
+    e.preventDefault()
+    sessionStorage.token=e.target.elements.key.value.trim()
+    setOpen(true)
+  }}>
+    <strong>BRÚJULA SQL</strong><h1>Laboratorio SQLite</h1>
+    <p>La base de práctica está en Cloudflare. Tus datos de Oracle siguen en tu PC.</p>
+    <label>Clave privada<input name="key" type="password" required autoComplete="current-password" /></label>
+    <p role="alert">{error}</p><button className="run">Entrar</button>
+  </form>
+}
+createRoot(document.getElementById("root")).render(sqlite ? <Access/> : <App />);

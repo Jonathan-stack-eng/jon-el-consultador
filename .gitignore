@@ -4,3 +4,7 @@ node_modules/
 dist/
 .web-url
 .runtime/
+
+dist-cloud/
+.wrangler/
+.dev.vars*

@@ -1,5 +1,9 @@
 # Brújula SQL
 
+[Abrir el laboratorio privado SQLite](https://brujula-sql.jon-contabilidad.workers.dev/) · La versión móvil tiene su propia base persistente de prácticas en Cloudflare. Requiere una clave privada con acceso completo al laboratorio. Pulsa Salir cuando termines. Usa sintaxis SQLite. Oracle y PL/SQL siguen disponibles con Web.cmd en Windows.
+
+Para publicar otra instancia, ejecuta pnpm run build:cloud y configura LAB_KEY como secreto de Cloudflare de 24 bytes aleatorios en hexadecimal minúsculo. Publica con wrangler deploy --keep-vars. El acceso se bloquea si falta la clave. Nunca guardes esa clave en el repositorio.
+
 Consola local de Oracle con editor SQL, gestión de tablas y triggers, auditoría y pruebas de navegador.
 
 Creé este laboratorio para trabajar con Oracle desde una interfaz React y probar cómo se comportan los datos cuando dos personas editan una fila o cuando se revierte una operación.

@@ -28,10 +28,11 @@ function identifier(value) {
   );
   return '"' + value + '"';
 }
-async function query(c, sql, binds = {}) {
+async function query(c, sql, binds = {}, narrow = false) {
   const result = await c.execute(sql, binds, {
     maxRows: 201,
-    fetchArraySize: 50,
+    fetchArraySize: narrow ? 201 : 50,
+    prefetchRows: narrow ? 201 : 2,
     fetchTypeHandler: (m) => {
       if (
         [
@@ -82,12 +83,16 @@ async function run(c, path, body) {
       )
     )
       sql = sql.replace(/;$/, "");
+    let narrow = false;
     if (body.confirm !== true) {
       check(/^select\b/i.test(sql), "Confirma la sentencia.");
       const info = await c.getStatementInfo(sql);
+      // Limitar la lectura anticipada a resultados numéricos estrechos.
+      narrow = info.metaData?.length <= 8 &&
+        info.metaData.every(column => column.dbType === oracle.DB_TYPE_NUMBER);
       check(info.statementType === oracle.STMT_TYPE_SELECT, "Confirma la sentencia.");
     }
-    const result = await query(c, sql);
+    const result = await query(c, sql, {}, narrow);
     if (/^create/i.test(sql)) {
       const errors = await query(
         c,
@@ -183,6 +188,34 @@ for (const { filename } of staticFiles.values()) {
   cached.set(filename, content);
   remaining -= content.length;
 }
+// Solo metadatos del laboratorio. El SQL invalida la caché y los cambios externos
+// se reflejan en un segundo como máximo tras finalizar la lectura.
+let catalogRead, catalogSnapshot;
+async function readCatalog() {
+  const connection = await db.getConnection();
+  try {
+    connection.callTimeout = 20000;
+    return JSON.stringify(await run(connection, "/api/catalog", {}));
+  } finally {
+    await connection.close();
+  }
+}
+function catalog() {
+  if (catalogSnapshot && performance.now() < catalogSnapshot.until)
+    return catalogSnapshot.data;
+  if (!catalogRead) {
+    const current = readCatalog().then(data => {
+      if (catalogRead === current)
+        catalogSnapshot = { data, until: performance.now() + 1000 };
+      return data;
+    }).finally(() => {
+      if (catalogRead === current) catalogRead = undefined;
+    });
+    catalogRead = current;
+  }
+  return catalogRead;
+}
+
 http
   .createServer(async (req, res) => {
     res.setHeader("Cache-Control", "no-store");
@@ -225,11 +258,18 @@ http
         raw += chunk;
         check(raw.length <= 100000);
       }
+      const body = JSON.parse(raw);
+      if (req.url === "/api/catalog") {
+        const data = await catalog();
+        check(data.length < 8000000, "Reduce el tamaño del resultado.");
+        return res.end(data);
+      }
       c = await db.getConnection();
       c.callTimeout = 20000;
-      const result = JSON.stringify(await run(c, req.url, JSON.parse(raw)));
+      const result = JSON.stringify(await run(c, req.url, body));
       check(result.length < 8000000, "Reduce el tamaño del resultado.");
-      await c.commit();
+      // Las lecturas del catálogo y la vista de tabla no modifican datos.
+      if (req.url === "/api/row" || req.url === "/api/sql") await c.commit();
       res.end(result);
     } catch (error) {
       if (res.destroyed || res.headersSent) return;
@@ -240,7 +280,16 @@ http
       res.statusCode = 400;
       res.end(JSON.stringify({ error: error.message.split("Help:")[0] }));
     } finally {
-      if (c) await c.close({ drop: true });
+      // Solo las consultas fijas de metadatos pueden compartir la sesión.
+      // Descartar siempre sesiones que ejecutaron SQL o accedieron a objetos del usuario.
+      if (c) {
+        if (req.url === "/api/sql") {
+          catalogRead = undefined;
+          catalogSnapshot = undefined;
+        }
+        const metadata = req.url === "/api/source";
+        await c.close({ drop: !metadata || res.statusCode !== 200 });
+      }
     }
   })
   .listen(3417, "127.0.0.1", async () => {
