@@ -288,7 +288,11 @@ http
           catalogSnapshot = undefined;
         }
         const metadata = req.url === "/api/source";
-        await c.close({ drop: !metadata || res.statusCode !== 200 });
+        try {
+          await c.close({ drop: !metadata || res.statusCode !== 200 });
+        } catch (error) {
+          console.error("No se pudo liberar la conexión de Oracle", error.code || error.name);
+        }
       }
     }
   })
